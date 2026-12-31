@@ -2,13 +2,19 @@ from flask import Flask, render_template, request, redirect, url_for, flash, jso
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, login_required, logout_user, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
+from PIL import Image
+from uuid import uuid4
+import click
+import secrets
 from datetime import datetime
 import os
 import shutil
 import random
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = 'your-secret-key-here'
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///instagram.db'
 app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
@@ -29,6 +35,22 @@ if not os.path.exists(default_pic_path):
 @app.route('/static/uploads/<path:filename>')
 def serve_upload(filename):
     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
+def save_uploaded_image(upload):
+    """Validate image content and use a server-generated filename."""
+    formats = {'JPEG': '.jpg', 'PNG': '.png', 'GIF': '.gif', 'WEBP': '.webp'}
+    try:
+        with Image.open(upload.stream) as img:
+            extension = formats.get(img.format)
+            if not extension:
+                raise ValueError('Unsupported image format')
+            img.verify()
+        upload.stream.seek(0)
+    except Exception as exc:
+        raise ValueError('Upload a valid JPEG, PNG, GIF or WebP image.') from exc
+    filename = f'{uuid4().hex}{extension}'
+    upload.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+    return filename
 
 # Database Models
 class User(UserMixin, db.Model):
@@ -126,9 +148,15 @@ def index():
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if request.method == 'POST':
-        username = request.form.get('username')
-        email = request.form.get('email')
-        password = request.form.get('password')
+        username = (request.form.get('username') or '').strip()
+        email = (request.form.get('email') or '').strip()
+        password = request.form.get('password') or ''
+        if not username or not email or not password or len(username) > 80 or len(email) > 120:
+            flash('Enter a valid username, email and password.', 'error')
+            return redirect(url_for('register'))
+        if username.lower() == 'admin':
+            flash('This username is reserved.', 'error')
+            return redirect(url_for('register'))
         
         if User.query.filter_by(username=username).first():
             flash('Username already exists', 'error')
@@ -141,9 +169,8 @@ def register():
         user = User(username=username, email=email)
         user.set_password(password)
         
-        # Set as admin if it's the admin credentials
-        if username == 'admin' and password == '1234':
-            user.is_admin = True
+        # Public registration always creates a non-admin user.
+        user.is_admin = False
         
         db.session.add(user)
         db.session.commit()
@@ -157,7 +184,7 @@ def register():
 def login():
     if request.method == 'POST':
         username = request.form.get('username')
-        password = request.form.get('password')
+        password = request.form.get('password') or ''
         user = User.query.filter_by(username=username).first()
         
         if user and user.check_password(password):
@@ -182,8 +209,11 @@ def create_post():
         caption = request.form.get('caption')
         
         if image:
-            filename = f"{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{image.filename}"
-            image.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+            try:
+                filename = save_uploaded_image(image)
+            except ValueError as exc:
+                flash(str(exc), 'error')
+                return redirect(url_for('create_post'))
             
             post = Post(image_path=filename, caption=caption, user_id=current_user.id)
             db.session.add(post)
@@ -333,9 +363,11 @@ def edit_profile():
         profile_pic = request.files.get('profile_pic')
         
         if profile_pic:
-            # Generate unique filename with timestamp
-            filename = f"{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{profile_pic.filename}"
-            profile_pic.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+            try:
+                filename = save_uploaded_image(profile_pic)
+            except ValueError as exc:
+                flash(str(exc), 'error')
+                return redirect(url_for('edit_profile'))
             
             # Delete old profile picture if it's not the default
             if current_user.profile_pic != 'default.jpg':
@@ -669,24 +701,43 @@ def create_dummy_data():
 
     db.session.commit()
 
+@app.cli.command('set-admin-password')
+@click.password_option(confirmation_prompt=True)
+def set_admin_password(password):
+    """Create or rotate the local administrator's password explicitly."""
+    if len(password) < 12:
+        raise click.ClickException('Use at least 12 characters for the admin password.')
+    db.create_all()
+    admin = User.query.filter_by(username='admin').first()
+    if admin is None:
+        admin = User(username='admin', email='admin@example.com', is_admin=True)
+        db.session.add(admin)
+    admin.is_admin = True
+    admin.set_password(password)
+    db.session.commit()
+    click.echo('Administrator password updated.')
+
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()  # Create tables
         
         # Check if admin exists
         admin = User.query.filter_by(username='admin').first()
-        if not admin:
+        admin_password = os.environ.get('ADMIN_PASSWORD')
+        if not admin and admin_password:
+            if len(admin_password) < 12:
+                raise RuntimeError('ADMIN_PASSWORD must contain at least 12 characters.')
             admin = User(
                 username='admin',
                 email='admin@example.com',
                 is_admin=True,
                 profile_pic="20250307093442_GLK_6948.JPG"  # Admin profile picture
             )
-            admin.set_password('1234')
+            admin.set_password(admin_password)
             db.session.add(admin)
             db.session.commit()
             
             # Create dummy data
             create_dummy_data()
             
-    app.run(debug=True) 
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1') 
