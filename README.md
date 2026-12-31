@@ -1,92 +1,112 @@
 # Fake Account Detection
 
-A Flask-based educational social-media dashboard with authentication, image uploads, account moderation, and explainable risk scoring. The score uses account age, posting frequency, comment keywords and engagement ratios; it is a heuristic, not a trained classifier.
+An educational social-profile analysis and moderation application built with Flask and SQLite. It helps an administrator investigate suspicious accounts using transparent, rule-based risk indicators rather than a black-box classification model.
+
+[Hosted demo](https://fake-account-detection-brown.vercel.app/) · [Source repository](https://github.com/Baluuuuu06/FakeAccountDetection)
 
 ## Features
 
-- User registration and login
-- Image upload and posting
-- Like and comment on posts
-- Responsive design with Tailwind CSS
-- SQLite database for data storage
+- User registration, login, profile editing, image posts, likes and comments.
+- Administrator dashboard with account search, profile inspection and risk-score analysis.
+- Manual account classification, warnings and moderation actions.
+- Demonstration accounts and local SQLite storage for a reproducible academic prototype.
 
-## Prerequisites
+## How risk scoring works
 
-- Python 3.7 or higher
-- pip (Python package installer)
+The application combines four indicators into a score between 0 and 1:
 
-## Installation
+| Indicator | What is examined |
+| --- | --- |
+| Account age | Newly created profiles |
+| Posting frequency | Unusually frequent posting relative to account age |
+| Comment keywords | A simplified keyword-based signal |
+| Engagement | Unusual like-to-post activity |
 
-1. Clone the repository:
+The score is a heuristic for review, not proof that an account is fake. An administrator can review and classify the profile. The project does not use a trained Random Forest model and does not claim a measured classification accuracy.
+
+## Technology stack
+
+| Area | Technology |
+| --- | --- |
+| Application | Python, Flask, Jinja templates |
+| Authentication and database | Flask-Login, Flask-SQLAlchemy, Werkzeug password hashing, SQLite |
+| Interface | HTML, CSS, Tailwind CSS |
+| Images | Pillow |
+| Hosting entry point | Vercel WSGI adapter |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A["User or administrator"] --> B["Flask routes"]
+  B --> C["Authentication and profile logic"]
+  B --> D["Risk scoring and moderation"]
+  C --> E[("SQLite database")]
+  D --> E
+  B --> F["Jinja templates and uploaded images"]
+```
+
+## Project structure
+
+```text
+FakeAccountDetection/
+├── api/            # Hosting entry point
+├── app.py          # Routes, models and risk-scoring logic
+├── instance/       # Local demonstration database
+├── static/         # Styles and images
+├── templates/      # User and administrator pages
+├── requirements.txt
+└── vercel.json
+```
+
+## Run locally
+
+Use Python 3.10–3.12 and a clean virtual environment. This project includes demonstration data; run it locally with synthetic information.
+
 ```bash
 git clone https://github.com/Baluuuuu06/FakeAccountDetection.git
 cd FakeAccountDetection
+python -m venv .venv
 ```
 
-2. Create a virtual environment (recommended):
+Activate the environment:
+
+| Windows (PowerShell) | macOS / Linux |
+| --- | --- |
+| `.\.venv\Scripts\Activate.ps1` | `source .venv/bin/activate` |
+
 ```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
-3. Install the required packages:
-```bash
-pip install -r requirements.txt
-```
+Set a persistent, randomly generated `SECRET_KEY` in your local environment (required for deployment; fallback sessions expire on restart). Create or rotate the administrator password using the local CLI:
 
-## Running the Application
-
-1. Make sure you're in the project directory and your virtual environment is activated. Set a persistent, randomly generated `SECRET_KEY` in your environment (required for deployment; local fallback sessions expire on restart).
-
-2. Create or rotate the administrator password locally (the bundled demo data is not production-safe):
 ```bash
 flask --app app set-admin-password
 ```
-For first-run demo seeding, set `ADMIN_PASSWORD` in your environment (at least 12 characters) before running `python app.py` instead. Never commit passwords or expose the demo database publicly.
 
-3. Run the Flask application:
+For first-run demonstration seeding, you can instead set `ADMIN_PASSWORD` in your environment (at least 12 characters) before starting Flask. Do not publish credentials or the demonstration database.
+
 ```bash
 python app.py
 ```
 
-4. Open your web browser and navigate to:
-```
-http://localhost:5000
-```
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
-## Project Structure
+## Demonstration walkthrough
 
-```
-FakeAccountDetection/
-├── app.py              # Main application file
-├── requirements.txt    # Python dependencies
-├── static/            # Static files (images, CSS, etc.)
-│   └── uploads/       # User uploaded images
-├── templates/         # HTML templates
-│   ├── base.html      # Base template
-│   ├── index.html     # Home page
-│   ├── login.html     # Login page
-│   ├── register.html  # Registration page
-│   └── create_post.html # Create new post page
-└── instance/         # Instance-specific files
-    └── instagram.db  # SQLite database
-```
+1. Register a test user and sign in.
+2. Create an image post and explore the feed/profile.
+3. Use the local administrator dashboard to search and analyze a demonstration profile.
+4. Review the risk indicators before making a manual moderation decision.
 
-## Usage
+## Verification and limitations
 
-1. Register a new account
-2. Log in with your credentials
-3. Create new posts by uploading images and adding captions
-4. Like and comment on other users' posts
-5. View your feed on the home page
+- Verify registration, login, profile pages, posting, invalid inputs and administrator authorization against a **disposable local database** before deploying changes.
+- The code-hardening changes on this review branch ([PR #1](https://github.com/Baluuuuu06/FakeAccountDetection/pull/1)) passed isolated Flask/SQLite smoke tests. They have not been merged or deployed to the default branch; credential provisioning and full deployment verification are still pending.
+- This academic implementation is not a production-ready social network. Review session configuration, credential provisioning, upload safety, CSRF protection and moderation behavior before public use.
+- Do not publish real credentials, use demonstration credentials in production, or collect real user data with this prototype. Rotate previously exposed demonstration credentials before deployment.
 
-## Security Notes
+## Maintainer
 
-- The application uses SQLite for simplicity, but for production use, consider using a more robust database like PostgreSQL
-- Passwords are hashed using Werkzeug's security functions
-- File uploads are restricted to image files only
-- Set `SECRET_KEY` using deployment environment variables; rotate any previously exposed credentials and rebuild the database before production use.
-
-## Contributing
-
-Feel free to submit issues and enhancement requests! 
+[Bala Subrahmanyam Pasumarty](https://github.com/Baluuuuu06) · [Portfolio](https://my-portfolio-cdxs.vercel.app/)
