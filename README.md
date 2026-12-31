@@ -77,6 +77,17 @@ Activate the environment:
 
 ```bash
 python -m pip install -r requirements.txt
+```
+
+Set a persistent, randomly generated `SECRET_KEY` in your local environment (required for deployment; fallback sessions expire on restart). Create or rotate the administrator password using the local CLI:
+
+```bash
+flask --app app set-admin-password
+```
+
+For first-run demonstration seeding, you can instead set `ADMIN_PASSWORD` in your environment (at least 12 characters) before starting Flask. Do not publish credentials or the demonstration database.
+
+```bash
 python app.py
 ```
 
@@ -92,7 +103,7 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000).
 ## Verification and limitations
 
 - Verify registration, login, profile pages, posting, invalid inputs and administrator authorization against a **disposable local database** before deploying changes.
-- The separate code-hardening proposal [PR #1](https://github.com/Baluuuuu06/FakeAccountDetection/pull/1) passed isolated Flask/SQLite smoke tests, but is not part of the current application on the default branch.
+- The code-hardening changes on this review branch ([PR #1](https://github.com/Baluuuuu06/FakeAccountDetection/pull/1)) passed isolated Flask/SQLite smoke tests. They have not been merged or deployed to the default branch; credential provisioning and full deployment verification are still pending.
 - This academic implementation is not a production-ready social network. Review session configuration, credential provisioning, upload safety, CSRF protection and moderation behavior before public use.
 - Do not publish real credentials, use demonstration credentials in production, or collect real user data with this prototype. Rotate previously exposed demonstration credentials before deployment.
 
